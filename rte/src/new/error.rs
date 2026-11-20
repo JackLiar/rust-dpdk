@@ -38,6 +38,21 @@ pub(crate) fn errno_from_return(ret: i32) -> i32 {
     }
 }
 
+/// Error number for a failed `rte_eth_*` call.
+///
+/// The ethdev API contract is a negative errno return value. Its internal
+/// `eth_err()` helper only maps removed devices to `-EIO` and never updates
+/// `rte_errno`, so reading the thread-local here would report a stale value
+/// (or zero, which `rte_strerror()` renders as "Success").
+#[inline]
+pub(crate) fn eth_errno(ret: i32) -> i32 {
+    if ret < 0 {
+        -ret
+    } else {
+        rte_errno()
+    }
+}
+
 /// Failure while initialising the DPDK Environment Abstraction Layer.
 #[derive(Debug, thiserror::Error)]
 #[error("failed to initialize EAL (rte_errno {errno}: {message})")]
@@ -203,11 +218,11 @@ pub enum PortError {
     InvalidPort { id: u16, count: u16 },
 
     /// `rte_eth_dev_configure()` failed.
-    #[error("failed to configure port {id} (rte_errno {errno}: {message})")]
+    #[error("failed to configure port {id} (errno {errno}: {message})")]
     Configure { id: u16, errno: i32, message: String },
 
     /// `rte_eth_rx_queue_setup()` failed.
-    #[error("failed to set up RX queue {queue} of port {id} (rte_errno {errno}: {message})")]
+    #[error("failed to set up RX queue {queue} of port {id} (errno {errno}: {message})")]
     RxQueueSetup {
         id: u16,
         queue: u16,
@@ -216,7 +231,7 @@ pub enum PortError {
     },
 
     /// `rte_eth_tx_queue_setup()` failed.
-    #[error("failed to set up TX queue {queue} of port {id} (rte_errno {errno}: {message})")]
+    #[error("failed to set up TX queue {queue} of port {id} (errno {errno}: {message})")]
     TxQueueSetup {
         id: u16,
         queue: u16,
@@ -225,38 +240,41 @@ pub enum PortError {
     },
 
     /// `rte_eth_dev_start()` failed.
-    #[error("failed to start port {id} (rte_errno {errno}: {message})")]
+    #[error("failed to start port {id} (errno {errno}: {message})")]
     Start { id: u16, errno: i32, message: String },
 
     /// A promiscuous mode query or update failed.
-    #[error("promiscuous mode operation on port {id} failed (rte_errno {errno}: {message})")]
+    #[error("promiscuous mode operation on port {id} failed (errno {errno}: {message})")]
     Promiscuous { id: u16, errno: i32, message: String },
 
     /// `rte_eth_stats_get()` failed.
-    #[error("failed to read statistics of port {id} (rte_errno {errno}: {message})")]
+    #[error("failed to read statistics of port {id} (errno {errno}: {message})")]
     Stats { id: u16, errno: i32, message: String },
 
     /// An MTU query or update failed.
-    #[error("MTU operation on port {id} failed (rte_errno {errno}: {message})")]
+    #[error("MTU operation on port {id} failed (errno {errno}: {message})")]
     Mtu { id: u16, errno: i32, message: String },
 
     /// An RSS hash configuration operation failed.
-    #[error("RSS hash operation on port {id} failed (rte_errno {errno}: {message})")]
+    #[error("RSS hash operation on port {id} failed (errno {errno}: {message})")]
     Rss { id: u16, errno: i32, message: String },
 
     /// `rte_eth_dev_adjust_nb_rx_tx_desc()` failed.
-    #[error("failed to adjust descriptor counts of port {id} (rte_errno {errno}: {message})")]
+    #[error("failed to adjust descriptor counts of port {id} (errno {errno}: {message})")]
     AdjustDesc { id: u16, errno: i32, message: String },
 
-    /// Anything else that came back through `rte_errno`.
+    /// Anything else that came back from an ethdev call.
     #[error("port {id}: DPDK error {errno}: {message}")]
     Rte { id: u16, errno: i32, message: String },
 }
 
 impl PortError {
-    /// Capture the current `rte_errno` with a port context.
-    pub(crate) fn from_rte_errno(id: u16) -> Self {
-        let errno = rte_errno();
+    /// Build a generic [`PortError::Rte`] from an ethdev return value.
+    ///
+    /// The caller must pass the value returned by the `rte_eth_*` function,
+    /// not `rte_errno`: ethdev reports failures as negative errnos.
+    pub(crate) fn from_return(id: u16, ret: i32) -> Self {
+        let errno = eth_errno(ret);
 
         Self::Rte {
             id,

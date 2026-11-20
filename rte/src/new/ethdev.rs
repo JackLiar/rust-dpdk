@@ -27,7 +27,7 @@ use bitflags::bitflags;
 
 use crate::ffi;
 
-use super::error::{PortError, rte_errno, rte_strerror};
+use super::error::{eth_errno, rte_strerror, PortError};
 use super::mbuf::Mbuf;
 use super::mempool::MemoryPoolRef;
 
@@ -851,7 +851,7 @@ impl Port {
         let ret = unsafe { ffi::rte_eth_dev_configure(self.id, nb_rx, nb_tx, conf.as_raw()) };
 
         if ret != 0 {
-            let errno = rte_errno();
+            let errno = eth_errno(ret);
 
             return Err(PortError::Configure {
                 id: self.id,
@@ -870,7 +870,7 @@ impl Port {
         let ret = unsafe { ffi::rte_eth_dev_set_mtu(self.id, mtu) };
 
         if ret != 0 {
-            let errno = rte_errno();
+            let errno = eth_errno(ret);
 
             return Err(PortError::Mtu {
                 id: self.id,
@@ -888,7 +888,7 @@ impl Port {
         let ret = unsafe { ffi::rte_eth_dev_get_mtu(self.id, &mut mtu) };
 
         if ret != 0 {
-            let errno = rte_errno();
+            let errno = eth_errno(ret);
 
             return Err(PortError::Mtu {
                 id: self.id,
@@ -908,7 +908,7 @@ impl Port {
         let ret = unsafe { ffi::rte_eth_dev_adjust_nb_rx_tx_desc(self.id, rx, tx) };
 
         if ret != 0 {
-            let errno = rte_errno();
+            let errno = eth_errno(ret);
 
             return Err(PortError::AdjustDesc {
                 id: self.id,
@@ -926,7 +926,7 @@ impl Port {
         let ret = unsafe { ffi::rte_eth_stats_get(self.id, &mut stats) };
 
         if ret != 0 {
-            let errno = rte_errno();
+            let errno = eth_errno(ret);
 
             return Err(PortError::Stats {
                 id: self.id,
@@ -952,7 +952,7 @@ impl Port {
         let ret = unsafe { ffi::rte_eth_dev_rss_hash_update(self.id, &mut conf) };
 
         if ret != 0 {
-            let errno = rte_errno();
+            let errno = eth_errno(ret);
 
             return Err(PortError::Rss {
                 id: self.id,
@@ -980,7 +980,7 @@ impl Port {
         let ret = unsafe { ffi::rte_eth_dev_rss_hash_conf_get(self.id, &mut conf) };
 
         if ret != 0 {
-            let errno = rte_errno();
+            let errno = eth_errno(ret);
 
             return Err(PortError::Rss {
                 id: self.id,
@@ -1020,7 +1020,7 @@ impl Port {
         };
 
         if ret != 0 {
-            let errno = rte_errno();
+            let errno = eth_errno(ret);
 
             return Err(PortError::RxQueueSetup {
                 id: self.id,
@@ -1072,7 +1072,7 @@ impl Port {
         };
 
         if ret != 0 {
-            let errno = rte_errno();
+            let errno = eth_errno(ret);
 
             return Err(PortError::TxQueueSetup {
                 id: self.id,
@@ -1103,7 +1103,7 @@ impl Port {
         let ret = unsafe { ffi::rte_eth_dev_start(self.id) };
 
         if ret != 0 {
-            let errno = rte_errno();
+            let errno = eth_errno(ret);
 
             return Err(PortError::Start {
                 id: self.id,
@@ -1144,7 +1144,7 @@ impl Port {
         let ret = unsafe { ffi::rte_eth_promiscuous_enable(self.id) };
 
         if ret != 0 {
-            let errno = rte_errno();
+            let errno = eth_errno(ret);
 
             return Err(PortError::Promiscuous {
                 id: self.id,
@@ -1161,7 +1161,7 @@ impl Port {
         let ret = unsafe { ffi::rte_eth_promiscuous_get(self.id) };
 
         if ret < 0 {
-            let errno = rte_errno();
+            let errno = eth_errno(ret);
 
             return Err(PortError::Promiscuous {
                 id: self.id,
@@ -1183,7 +1183,7 @@ impl Port {
         let ret = unsafe { ffi::rte_eth_read_clock(self.id, &mut clock) };
 
         if ret != 0 {
-            return Err(PortError::from_rte_errno(self.id));
+            return Err(PortError::from_return(self.id, ret));
         }
 
         Ok(clock)

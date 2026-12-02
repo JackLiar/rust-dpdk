@@ -2,6 +2,7 @@ package("dpdk")
     add_urls("https://fast.dpdk.org/rel/dpdk-$(version).tar.xz")
     add_versions("20.11.10", "60d1ccd072102dd032c7915f6664bf4124f50e712045b6a3c55e651cb75cd530")
     add_versions("24.11.2", "bde714a0a86acce6c0ff679804e07275423c5972b13891a1432b5631ab9dd6cf")
+    add_patches("20.11.10", path.join(os.scriptdir(), "patches", "20.11.10", "eal-pmd-path.patch"))
     add_deps("meson", "ninja", {binary = true})
     -- add_deps("openssl", {configs = { shared = true }})
     if is_plat("windows") then
@@ -17,6 +18,7 @@ package("dpdk")
     add_configs("tests", {description = "Build unittests", default = false, type = "boolean"})
     add_configs("examples", {description = "Comma-seperated list of examples to build by default", default = "", type = "string"})
     add_configs("disable_drivers", {description = "Comma-seperated list of drivers to be excluded from compiling", default = "", type = "string"})
+    add_configs("pmd_path", {description = "Override compiled-in RTE_EAL_PMD_PATH (absolute path)", default = "", type = "string"})
 
     on_load(function (package)
         if is_plat("linux") then
@@ -32,6 +34,11 @@ package("dpdk")
     on_install("linux", function (package) 
         local configs = {}
         table.insert(configs, "-Dc_args=-fcommon")
+        local pmd_path = package:config("pmd_path")
+        if pmd_path and pmd_path ~= "" then
+            assert(path.is_absolute(pmd_path), "dpdk: pmd_path must be an absolute path")
+            table.insert(configs, "-Deal_pmd_path=" .. pmd_path)
+        end
         table.insert(configs, "-Dcpp_args=-fcommon")
         table.insert(configs, "-Denable_kmods=".. tostring(package:config("kmods")))
         if package:config("machine") ~= nil then

@@ -1,0 +1,25 @@
+--- a/config/meson.build
++++ b/config/meson.build
+@@ -52,7 +52,10 @@
+ 	pmd_subdir_opt = abi_version.join(pmd_subdir_opt.split('<VERSION>'))
+ endif
+ driver_install_path = join_paths(get_option('libdir'), pmd_subdir_opt)
+-eal_pmd_path = join_paths(get_option('prefix'), driver_install_path)
++eal_pmd_path = get_option('eal_pmd_path')
++if eal_pmd_path == ''
++	eal_pmd_path = join_paths(get_option('prefix'), driver_install_path)
++endif
+ 
+ # driver .so files often depend upon the bus drivers for their connect bus,
+ # e.g. ixgbe depends on librte_bus_pci. This means that the bus drivers need
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -4,6 +4,8 @@
+ 	description: 'Comma-separated list of drivers to explicitly disable.')
+ option('drivers_install_subdir', type: 'string', value: 'dpdk/pmds-<VERSION>',
+ 	description: 'Subdirectory of libdir where to install PMDs. Defaults to using a versioned subdirectory.')
++option('eal_pmd_path', type: 'string', value: '',
++	description: 'Override RTE_EAL_PMD_PATH; empty uses prefix/libdir/drivers_install_subdir.')
+ option('enable_docs', type: 'boolean', value: false,
+ 	description: 'build documentation')
+ option('enable_kmods', type: 'boolean', value: false,

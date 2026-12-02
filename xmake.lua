@@ -2,10 +2,21 @@ add_repositories("localrepo deps")
 add_rules("plugin.compile_commands.autoupdate")
 -- set_policy("package.requires_lock", true)
 
+option("dpdk_pmd_path")
+    set_default("")
+    set_showmenu(true)
+    set_description("Override DPDK RTE_EAL_PMD_PATH, must be an absolute path")
+option_end()
+
 -- if build on windows, all packages needs to be shared library
 if is_os("windows") then
 else
-    add_requires("dpdk 20.11.10", {system = false, configs = {["net/pcap"] = true, numa = true, shared = true, disable_drivers = "common/octeontx,common/octeontx2"}})
+    local dpdk_configs = {["net/pcap"] = true, numa = true, shared = true, disable_drivers = "common/octeontx,common/octeontx2"}
+    local pmd_path = get_config("dpdk_pmd_path")
+    if pmd_path and pmd_path ~= "" then
+        dpdk_configs.pmd_path = pmd_path
+    end
+    add_requires("dpdk 20.11.10", {system = false, configs = dpdk_configs})
 end
 
 target("rust-dpdk")

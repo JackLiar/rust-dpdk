@@ -19,6 +19,9 @@ package("dpdk")
     add_configs("examples", {description = "Comma-seperated list of examples to build by default", default = "", type = "string"})
     add_configs("disable_drivers", {description = "Comma-seperated list of drivers to be excluded from compiling", default = "", type = "string"})
     add_configs("pmd_path", {description = "Override compiled-in RTE_EAL_PMD_PATH (absolute path)", default = "", type = "string"})
+    -- PMDs are loaded dynamically and are not installed by `xmake install`.
+    -- Apply the `@dpdk/install_pmds` rule to a target to install them together
+    -- with the target (to <target-libdir>/dpdk/pmds).
 
     on_load(function (package)
         if is_plat("linux") then

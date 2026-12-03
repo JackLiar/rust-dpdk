@@ -194,7 +194,7 @@ pretty_env_logger = { workspace = true }
 pretty_env_logger = { workspace = true }
 num_cpus = { workspace = true }
 getopts = "0.2"
-nix = "0.31"
+nix = "0.32"
 clap = { version = "4", features = ["derive"] }
 pcap = "2"
 

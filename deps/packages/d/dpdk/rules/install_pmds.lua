@@ -15,6 +15,9 @@
 -- The drivers are installed to <target-libdir>/dpdk/pmds. Note that
 -- RTE_EAL_PMD_PATH must point to the same directory, otherwise EAL will keep
 -- loading the PMDs from the dpdk package cache.
+--
+-- For xpack packages (deb/targz/...), apply @dpdk/xpack_pmds to the target
+-- instead; that rule stages the same files into the xpack package.
 
 rule("install_pmds")
     after_install(function (target)
@@ -50,6 +53,9 @@ rule("install_pmds")
         -- libdpdk.pc lists both drivers and regular libraries in Libs.private,
         -- while libdpdk-libs.pc lists only the regular libraries in Libs. The
         -- difference is the set of PMD drivers.
+        --
+        -- This is only used as a fallback for DPDK packages installed with a
+        -- flat lib directory (no lib/dpdk/pmds-* subdirectory).
         local function get_pmd_names(libdir)
             local pkgconfigdir = path.join(libdir, "pkgconfig")
             local libdpdk_pc = path.join(pkgconfigdir, "libdpdk.pc")
@@ -70,6 +76,16 @@ rule("install_pmds")
             return names
         end
 
+        -- Locate the dedicated PMD directory installed by the dpdk package,
+        -- e.g. <libdir>/dpdk/pmds-21.0.
+        local function get_pmd_dir(libdir)
+            local pmddirs = os.dirs(path.join(libdir, "dpdk", "pmds-*"))
+            if pmddirs and #pmddirs > 0 then
+                table.sort(pmddirs)
+                return pmddirs[#pmddirs]
+            end
+        end
+
         local pkg = target:pkg("dpdk")
         if not pkg then
             os.raise("@dpdk/install_pmds: target(%s) must add_packages(\"dpdk\")", target:name())
@@ -86,9 +102,21 @@ rule("install_pmds")
             os.raise("@dpdk/install_pmds: cannot find the dpdk library directory")
         end
 
-        local pmdnames = get_pmd_names(libdir)
-        if #pmdnames == 0 then
-            os.raise("@dpdk/install_pmds: no DPDK PMD drivers found in %s", libdir)
+        local pmddir = get_pmd_dir(libdir)
+        local srcfiles
+        if pmddir then
+            srcfiles = os.files(path.join(pmddir, "*.so*"))
+        else
+            -- Fallback for a flat install layout.
+            local pmdnames = get_pmd_names(libdir)
+            srcfiles = {}
+            for _, name in ipairs(pmdnames) do
+                table.join2(srcfiles, os.files(path.join(libdir, "librte_" .. name .. ".so*")))
+            end
+        end
+
+        if #srcfiles == 0 then
+            os.raise("@dpdk/install_pmds: no DPDK PMD drivers found in %s", pmddir or libdir)
         end
 
         local libinstalldir = target:libdir()
@@ -98,29 +126,14 @@ rule("install_pmds")
         local destdir = path.absolute(path.join(libinstalldir, "dpdk", "pmds"))
         os.mkdir(destdir)
 
-        local copied = 0
-        local missing = {}
-        for _, name in ipairs(pmdnames) do
-            local base = "librte_" .. name
-            local srcfiles = os.files(path.join(libdir, base .. ".so*"))
-            if #srcfiles > 0 then
-                for _, srcfile in ipairs(srcfiles) do
-                    os.vcp(srcfile, path.join(destdir, path.filename(srcfile)), {
-                        symlink = true,
-                        force = true,
-                    })
-                    copied = copied + 1
-                end
-            else
-                table.insert(missing, base)
-            end
+        for _, srcfile in ipairs(srcfiles) do
+            os.vcp(srcfile, destdir, {
+                symlink = true,
+                force = true,
+            })
         end
 
-        if #missing > 0 then
-            wprint("@dpdk/install_pmds: shared libraries not found for: %s", table.concat(missing, ", "))
-        end
-
-        print("installing %d dpdk pmd files to %s", copied, destdir)
+        print("installing %d dpdk pmd files to %s", #srcfiles, destdir)
 
         -- EAL loads PMDs from RTE_EAL_PMD_PATH; make sure the user knows when
         -- the configured path does not match where the drivers were installed.

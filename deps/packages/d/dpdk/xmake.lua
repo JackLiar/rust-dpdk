@@ -20,8 +20,9 @@ package("dpdk")
     add_configs("disable_drivers", {description = "Comma-seperated list of drivers to be excluded from compiling", default = "", type = "string"})
     add_configs("pmd_path", {description = "Override compiled-in RTE_EAL_PMD_PATH (absolute path)", default = "", type = "string"})
     -- PMDs are loaded dynamically and are not installed by `xmake install`.
-    -- Apply the `@dpdk/install_pmds` rule to a target to install them together
-    -- with the target (to <target-libdir>/dpdk/pmds).
+    -- Apply `@dpdk/install_pmds` to a target for plain `xmake install`, or
+    -- `@dpdk/xpack_pmds` for xpack packaging (deb/targz/...). Both install
+    -- the drivers to <libdir>/dpdk/pmds.
 
     on_load(function (package)
         if is_plat("linux") then
@@ -49,8 +50,6 @@ package("dpdk")
         end
         table.insert(configs, "-Dtests=".. tostring(package:config("tests")))
         table.insert(configs, "-Dexamples=".. tostring(package:config("examples")))
-        -- add this to fix xmake install could find correct library file problem
-        table.insert(configs, "-Ddrivers_install_subdir=")
 
         local disable_drivers = ""
         if package:config("disable_drivers") ~= nil then

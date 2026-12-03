@@ -1,5 +1,6 @@
 add_repositories("localrepo deps")
 add_rules("plugin.compile_commands.autoupdate")
+includes("@builtin/xpack")
 -- set_policy("package.requires_lock", true)
 
 option("dpdk_pmd_path")
@@ -137,3 +138,55 @@ target("rust-dpdk")
         end
         file:close()
     end)
+
+-- Small target used to verify DPDK PMD packaging into a deb in CI or locally.
+-- Build it explicitly with `xmake b dpdk-pack-test`, or let `xmake pack` build it.
+if not is_os("windows") then
+    target("dpdk-pack-test")
+        set_default(false)
+        set_kind("binary")
+        add_files("tests/dpdk_pack_test/main.c")
+        add_packages("dpdk")
+        -- add_rpathdirs("@loader_path/../lib")
+        add_rules("@dpdk/install_pmds", "@dpdk/xpack_pmds")
+
+    xpack("dpdk-pack-test")
+        set_formats("deb")
+        set_inputkind("binary")
+        set_version("0.1.0")
+        set_title("DPDK PMD packaging test")
+        set_description("Verify that DPDK PMDs are installed into the deb")
+        set_author("test <test@example.com>")
+        set_maintainer("test <test@example.com>")
+        add_targets("dpdk-pack-test")
+
+        -- Test-only workarounds for the xmake 3.1.2 deb template:
+        -- - the template has both debian/compat (9) and debhelper-compat (= 13)
+        -- - the test package does not declare all private DPDK libs as dpkg deps
+        before_package(function (package)
+            if package:format() ~= "deb" then
+                return
+            end
+            local debiandir = path.join(package:sourcedir(), "debian")
+            os.cp(path.join(os.programdir(), "scripts", "xpack", "deb", "debian"),
+                debiandir, {writeable = true})
+            os.rm(path.join(debiandir, "compat"))
+            io.replace(path.join(debiandir, "rules"), "dh_shlibdeps",
+                "# dh_shlibdeps disabled for the PMD packaging test")
+            -- Keep a single .deb: xmake's deb backend copies "*.deb" to the
+            -- output file, so a -dbgsym package would overwrite the main one.
+            io.replace(path.join(debiandir, "rules"), "dh_strip",
+                "dh_strip --no-automatic-dbgsym")
+            -- Install into /opt/dpdk-pack-test instead of the default /usr.
+            local rulesfile = path.join(debiandir, "rules")
+            io.replace(rulesfile,
+                "debian/${PACKAGE_NAME}/usr",
+                "debian/${PACKAGE_NAME}/opt/dpdk-pack-test",
+                {plain = true})
+            -- dh_fixperms only marks /usr/bin/* executable; make sure the
+            -- binary under /opt/dpdk-pack-test/bin stays executable.
+            io.replace(rulesfile, "\tdh_fixperms\n",
+                "\tdh_fixperms\n\tchmod 755 $(CURDIR)/debian/${PACKAGE_NAME}/opt/dpdk-pack-test/bin/dpdk-pack-test\n",
+                {plain = true})
+        end)
+end
